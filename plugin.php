@@ -6,7 +6,8 @@
  * Author: Chris Reynolds
  * Author URI: https://chrisreynolds.io
  * License: GPLv3
- * Version: 0.4.0
+ * Version: 0.5.0
+ * Requires PHP: 7.4
  *
  * @package AddressBook
  */

@@ -2,7 +2,8 @@
 **Contributors:**      Chris Reynolds  
 **Requires at least:** 4.4  
 **Tested up to:**      4.9.1  
-**Stable tag:**        0.3.5  
+**Requires PHP:**      7.4  
+**Stable tag:**        0.5.0  
 **License:**           GPLv3  
 **License URI:**       http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -18,6 +19,18 @@ A WordPress plugin for storing and maintaining addresses.
 2. Activate Address Book through the 'Plugins' menu in WordPress.
 
 ## Changelog ##
+
+### 0.5.0 ###
+
+* Add a Christmas card list status to addresses, with a red/green toggle and an on/off filter on the Address Book page, in https://github.com/jazzsequence/Address-Book/pull/31
+* Refresh the committed `vendor/` to match `composer.lock` (extended-cpts 5.1.0, CMB2 2.13.5) in https://github.com/jazzsequence/Address-Book/pull/32. Requires PHP 7.4 or later.
+* Bump cmb2/cmb2 from 2.12.0 to 2.13.5 in https://github.com/jazzsequence/Address-Book/pull/30
+
+### 0.4.0 ###
+
+* Make the address post type and taxonomies private in https://github.com/jazzsequence/Address-Book/pull/24
+* Bump cmb2/cmb2 from 2.11.0 to 2.12.0 in https://github.com/jazzsequence/Address-Book/pull/23
+* Bump johnbillion/extended-cpts from 5.0.11 to 5.1.0 in https://github.com/jazzsequence/Address-Book/pull/22
 
 ### 0.3.5 ###
 
