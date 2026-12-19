@@ -55,6 +55,7 @@ function bootstrap() {
 	add_action( 'parent_file', __NAMESPACE__ . '\\Admin\\taxonomy_parent' );
 	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\\Admin\\enqueue_styles' );
 	add_action( 'admin_post_ab_toggle_christmas_card', __NAMESPACE__ . '\\Admin\\handle_toggle_christmas_card' );
+	add_action( 'wp_ajax_ab_toggle_christmas_card', __NAMESPACE__ . '\\Admin\\ajax_toggle_christmas_card' );
 
 	add_filter( 'enter_title_here', __NAMESPACE__ . '\\CPT\\change_title_placeholder' );
 	add_filter( '_wp_post_revision_fields', __NAMESPACE__ . '\\CPT\\old_address_revision_fields' );
