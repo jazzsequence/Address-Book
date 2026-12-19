@@ -108,24 +108,31 @@ function register_taxonomies() {
 	 * or deleted out from under the toggle. Assigning it needs `edit_posts`,
 	 * the same capability the Address Book screens use.
 	 */
-	register_extended_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY, 'ab_address', array_merge( private_taxonomy_args(), [
-			'hierarchical'       => true,
-			'meta_box'           => 'simple',
-			'dashboard_glance'   => false,
-			'show_in_menu'       => false,
-			'show_in_quick_edit' => false,
-			'show_admin_column'  => false,
-			'admin_cols'         => [],
-			'capabilities'       => [
-				'manage_terms' => 'do_not_allow',
-				'edit_terms'   => 'do_not_allow',
-				'delete_terms' => 'do_not_allow',
-				'assign_terms' => 'edit_posts',
-			],
-		] ), [
-			'singular'      => esc_html__( 'Christmas Card', 'address-book' ),
-			'plural'        => esc_html__( 'Christmas Card', 'address-book' ),
-			'slug'          => 'christmas-card',
+	register_extended_taxonomy(
+		\AddressBook\CHRISTMAS_CARD_TAXONOMY,
+		'ab_address',
+		array_merge(
+			private_taxonomy_args(),
+			[
+				'hierarchical'       => true,
+				'meta_box'           => 'simple',
+				'dashboard_glance'   => false,
+				'show_in_menu'       => false,
+				'show_in_quick_edit' => false,
+				'show_admin_column'  => false,
+				'admin_cols'         => [],
+				'capabilities'       => [
+					'manage_terms' => 'do_not_allow',
+					'edit_terms'   => 'do_not_allow',
+					'delete_terms' => 'do_not_allow',
+					'assign_terms' => 'edit_posts',
+				],
+			]
+		),
+		[
+			'singular' => esc_html__( 'Christmas Card', 'address-book' ),
+			'plural'   => esc_html__( 'Christmas Card', 'address-book' ),
+			'slug'     => 'christmas-card',
 		]
 	);
 }
@@ -222,10 +229,14 @@ function insert_christmas_card_term() {
 		return;
 	}
 
-	wp_insert_term( __( 'On the list', 'address-book' ), \AddressBook\CHRISTMAS_CARD_TAXONOMY, [
-		'slug'        => \AddressBook\CHRISTMAS_CARD_TERM,
-		'description' => __( 'Addresses that get a Christmas card.', 'address-book' ),
-	] );
+	wp_insert_term(
+		__( 'On the list', 'address-book' ),
+		\AddressBook\CHRISTMAS_CARD_TAXONOMY,
+		[
+			'slug'        => \AddressBook\CHRISTMAS_CARD_TERM,
+			'description' => __( 'Addresses that get a Christmas card.', 'address-book' ),
+		]
+	);
 }
 
 /**

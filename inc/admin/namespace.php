@@ -280,19 +280,40 @@ function handle_toggle_christmas_card() {
 	check_admin_referer( 'ab_toggle_christmas_card_' . $post_id, '_ab_card_nonce' );
 
 	if ( ! $post_id || 'ab_address' !== get_post_type( $post_id ) ) {
-		wp_die( esc_html__( 'That address could not be found.', 'address-book' ), '', [ 'response' => 404, 'back_link' => true ] );
+		wp_die(
+			esc_html__( 'That address could not be found.', 'address-book' ),
+			'',
+			[
+				'response'  => 404,
+				'back_link' => true,
+			]
+		);
 	}
 
 	$taxonomy = get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY );
 
 	if ( ! $taxonomy || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
-		wp_die( esc_html__( 'Sorry, you are not allowed to change this address.', 'address-book' ), '', [ 'response' => 403, 'back_link' => true ] );
+		wp_die(
+			esc_html__( 'Sorry, you are not allowed to change this address.', 'address-book' ),
+			'',
+			[
+				'response'  => 403,
+				'back_link' => true,
+			]
+		);
 	}
 
 	$status = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '';
 
 	if ( ! in_array( $status, [ 'on', 'off' ], true ) ) {
-		wp_die( esc_html__( 'Invalid Christmas card status.', 'address-book' ), '', [ 'response' => 400, 'back_link' => true ] );
+		wp_die(
+			esc_html__( 'Invalid Christmas card status.', 'address-book' ),
+			'',
+			[
+				'response'  => 400,
+				'back_link' => true,
+			]
+		);
 	}
 
 	\AddressBook\set_christmas_card_status( $post_id, 'on' === $status );
