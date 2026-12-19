@@ -9,12 +9,6 @@
  * @author    CMB2 team
  * @license   GPL-2.0+
  * @link      https://cmb2.io
- *
- * @method string _id()
- * @method string _name()
- * @method string _desc()
- * @method string _text()
- * @method string concat_attrs()
  */
 class CMB2_Types {
 
@@ -341,13 +335,13 @@ class CMB2_Types {
 		$this->_desc( true, true, true );
 		?>
 
-		<div id="<?php echo $table_id; ?>" class="cmb-repeat-table cmb-nested">
+		<div id="<?php echo esc_attr( $table_id ); ?>" class="cmb-repeat-table cmb-nested">
 			<div class="cmb-tbody cmb-field-list">
 				<?php $this->repeatable_rows(); ?>
 			</div>
 		</div>
 		<p class="cmb-add-row">
-			<button type="button" data-selector="<?php echo $table_id; ?>" class="cmb-add-row-button button-secondary"><?php echo esc_html( $this->_text( 'add_row_text', esc_html__( 'Add Row', 'cmb2' ) ) ); ?></button>
+			<button type="button" data-selector="<?php echo esc_attr( $table_id ); ?>" class="cmb-add-row-button button-secondary"><?php echo esc_html( $this->_text( 'add_row_text', esc_html__( 'Add Row', 'cmb2' ) ) ); ?></button>
 		</p>
 
 		<?php
@@ -361,13 +355,14 @@ class CMB2_Types {
 	 * @since  1.1.0
 	 */
 	public function repeatable_rows() {
-		$meta_value = array_filter( (array) $this->field->escaped_value() );
+		// Skip empty rows, but keep 0/'0' rows.
+		$meta_value = CMB2_Utils::filter_empty( (array) $this->field->escaped_value() );
 		// check for default content
-		$default    = $this->field->get_default();
+		$default = $this->field->get_default();
 
 		// check for saved data
 		if ( ! empty( $meta_value ) ) {
-			$meta_value = is_array( $meta_value ) ? array_filter( $meta_value ) : $meta_value;
+			$meta_value = is_array( $meta_value ) ? CMB2_Utils::filter_empty( $meta_value ) : $meta_value;
 			$meta_value = ! empty( $meta_value ) ? $meta_value : $default;
 		} else {
 			$meta_value = $default;
@@ -375,7 +370,6 @@ class CMB2_Types {
 
 		// Loop value array and add a row
 		if ( ! empty( $meta_value ) ) {
-			$count = count( $meta_value );
 			foreach ( (array) $meta_value as $val ) {
 				$this->field->escaped_value = $val;
 				$this->repeat_row();
@@ -390,22 +384,35 @@ class CMB2_Types {
 			$this->repeat_row();
 		}
 
-		// Then add an empty row
+		// Then add an empty row. Its inputs are disabled so the hidden template is
+		// not saved as a row. JS enables them when the row is added.
+		$attributes = $this->field->args( 'attributes' );
+		if ( empty( $attributes['disabled'] ) ) {
+			$this->field->args['attributes'] = array_merge( (array) $attributes, array(
+				'disabled'           => 'disabled',
+				'data-cmb2-template' => '1',
+			) );
+		}
+
 		$this->field->escaped_value = $default;
 		$this->iterator = $this->iterator ? $this->iterator : 1;
 		$this->repeat_row( 'empty-row hidden' );
+
+		$this->field->args['attributes'] = $attributes;
 	}
 
 	/**
 	 * Generates a repeatable row's markup
 	 *
 	 * @since 1.1.0
-	 * @param string $class Repeatable table row's class
+	 * @param string $classes Repeatable table row's class
 	 */
-	protected function repeat_row( $class = 'cmb-repeat-row' ) {
+	protected function repeat_row( $classes = 'cmb-repeat-row' ) {
+		$classes = explode( ' ', $classes );
+		$classes = array_map( 'sanitize_html_class', $classes );
 		?>
 
-		<div class="cmb-row <?php echo $class; ?>">
+		<div class="cmb-row <?php echo esc_attr( implode( ' ', $classes ) ); ?>">
 			<div class="cmb-td">
 				<?php $this->_render(); ?>
 			</div>
@@ -463,11 +470,18 @@ class CMB2_Types {
 	 * Generate field id attribute
 	 *
 	 * @since  1.1.0
-	 * @param  string $suffix For multi-part fields
-	 * @return string          Id attribute
+	 * @param  string $suffix                     For multi-part fields
+	 * @param  bool   $append_repeatable_iterator Whether to append the iterator attribue if the field is repeatable.
+	 * @return string                             Id attribute
 	 */
-	public function _id( $suffix = '' ) {
-		return $this->field->id() . $suffix . ( $this->field->args( 'repeatable' ) ? '_' . $this->iterator . '" data-iterator="' . $this->iterator : '' );
+	public function _id( $suffix = '', $append_repeatable_iterator = true ) {
+		$id = $this->field->id() . $suffix . ( $this->field->args( 'repeatable' ) ? '_' . $this->iterator : '' );
+
+		if ( $append_repeatable_iterator && $this->field->args( 'repeatable' ) ) {
+			$id .= '" data-iterator="' . $this->iterator;
+		}
+
+		return $id;
 	}
 
 	/**
@@ -605,6 +619,10 @@ class CMB2_Types {
 
 	public function taxonomy_select( $args = array() ) {
 		return $this->get_new_render_type( __FUNCTION__, 'CMB2_Type_Taxonomy_Select', $args )->render();
+	}
+
+	public function taxonomy_select_hierarchical( $args = array() ) {
+		return $this->get_new_render_type( __FUNCTION__, 'CMB2_Type_Taxonomy_Select_Hierarchical', $args )->render();
 	}
 
 	public function radio( $args = array(), $type = __FUNCTION__ ) {

@@ -4,15 +4,44 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit608ed03351f24243e009793f7afca7ec
+class ComposerStaticInitcfeec46c74789f65e58838cd9af36fd1
 {
     public static $files = array (
-        'a2c48002d05f7782d8b603bd2bcb5252' => __DIR__ . '/..' . '/johnbillion/extended-cpts/extended-cpts.php',
+        'ac773ca18bc86f9208de2ed8068423eb' => __DIR__ . '/..' . '/johnbillion/extended-cpts/functions.php',
+    );
+
+    public static $prefixLengthsPsr4 = array (
+        'E' => 
+        array (
+            'ExtCPTs\\' => 8,
+        ),
+        'A' => 
+        array (
+            'Args\\' => 5,
+        ),
+    );
+
+    public static $prefixDirsPsr4 = array (
+        'ExtCPTs\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/johnbillion/extended-cpts/src',
+        ),
+        'Args\\' => 
+        array (
+            0 => __DIR__ . '/..' . '/johnbillion/args/src',
+        ),
+    );
+
+    public static $classMap = array (
+        'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
     );
 
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
+            $loader->prefixLengthsPsr4 = ComposerStaticInitcfeec46c74789f65e58838cd9af36fd1::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitcfeec46c74789f65e58838cd9af36fd1::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitcfeec46c74789f65e58838cd9af36fd1::$classMap;
 
         }, null, ClassLoader::class);
     }

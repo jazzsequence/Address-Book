@@ -1,6 +1,6 @@
 <?php
 /**
- * Handles hooking CMB2 objects/fields into the WordPres REST API
+ * Handles hooking CMB2 objects/fields into the WordPress REST API
  * which can allow fields to be read and/or updated.
  *
  * @since  2.2.3
@@ -174,6 +174,14 @@ class CMB2_REST extends CMB2_Hookup_Base {
 		$alltypes = $taxonomies = array();
 
 		foreach ( self::$boxes as $cmb_id => $rest_box ) {
+
+			// Hook box specific filter callbacks.
+			$callback = $rest_box->cmb->prop( 'register_rest_field_cb' );
+			if ( is_callable( $callback ) ) {
+				call_user_func( $callback, $rest_box );
+				continue;
+			}
+
 			$types = array_flip( $rest_box->cmb->box_types( array( 'post' ) ) );
 
 			if ( isset( $types['user'] ) ) {
@@ -401,17 +409,52 @@ class CMB2_REST extends CMB2_Hookup_Base {
 			foreach ( self::$type_boxes[ $main_object_type ] as $cmb_id ) {
 				$rest_box = self::$boxes[ $cmb_id ];
 
-				foreach ( $rest_box->read_fields as $field_id ) {
-					$rest_box->cmb->object_id( $object['id'] );
-					$rest_box->cmb->object_type( $main_object_type );
-
-					$field = $rest_box->cmb->get_field( $field_id );
-
-					$field->object_id( $object['id'] );
-					$field->object_type( $main_object_type );
-
-					$values[ $cmb_id ][ $field->id( true ) ] = $field->get_data();
+				if ( ! $rest_box->cmb->is_box_type( $object_type ) ) {
+					continue;
 				}
+
+				$result = self::get_box_rest_values( $rest_box, $object['id'], $main_object_type );
+				if ( ! empty( $result ) ) {
+					if ( empty( $values[ $cmb_id ] ) ) {
+						$values[ $cmb_id ] = $result;
+					} else {
+						$values[ $cmb_id ] = array_merge( $values[ $cmb_id ], $result );
+					}
+				}
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Get box rest values.
+	 *
+	 * @since  2.7.0
+	 *
+	 * @param  CMB2_REST $rest_box         The CMB2_REST object.
+	 * @param  integer   $object_id        The object ID.
+	 * @param  string    $main_object_type The object type (post, user, term, etc)
+	 *
+	 * @return array                       Array of box rest values.
+	 */
+	public static function get_box_rest_values( $rest_box, $object_id = 0, $main_object_type = 'post' ) {
+
+		$rest_box->cmb->object_id( $object_id );
+		$rest_box->cmb->object_type( $main_object_type );
+
+		$values = array();
+
+		foreach ( $rest_box->read_fields as $field_id ) {
+			$field = $rest_box->cmb->get_field( $field_id );
+			$field->object_id( $object_id );
+			$field->object_type( $main_object_type );
+
+			$values[ $field->id( true ) ] = $field->get_rest_value();
+
+			if ( $field->args( 'has_supporting_data' ) ) {
+				$field = $field->get_supporting_field();
+				$values[ $field->id( true ) ] = $field->get_rest_value();
 			}
 		}
 
@@ -522,20 +565,38 @@ class CMB2_REST extends CMB2_Hookup_Base {
 
 		if ( ! empty( self::$type_boxes[ $main_object_type ] ) ) {
 			foreach ( self::$type_boxes[ $main_object_type ] as $cmb_id ) {
-				$rest_box = self::$boxes[ $cmb_id ];
-
-				if ( ! array_key_exists( $cmb_id, $values ) ) {
-					continue;
+				$result = self::santize_box_rest_values( $values, self::$boxes[ $cmb_id ], $object_id, $main_object_type );
+				if ( ! empty( $result ) ) {
+					$updated[ $cmb_id ] = $result;
 				}
-
-				$rest_box->cmb->object_id( $object_id );
-				$rest_box->cmb->object_type( $main_object_type );
-
-				$updated[ $cmb_id ] = $rest_box->sanitize_box_values( $values );
 			}
 		}
 
 		return $updated;
+	}
+
+	/**
+	 * Updates box rest values.
+	 *
+	 * @since  2.7.0
+	 *
+	 * @param  array     $values           Array of values.
+	 * @param  CMB2_REST $rest_box         The CMB2_REST object.
+	 * @param  integer   $object_id        The object ID.
+	 * @param  string    $main_object_type The object type (post, user, term, etc)
+	 *
+	 * @return mixed|bool                  Array of updated statuses if successful.
+	 */
+	public static function santize_box_rest_values( $values, $rest_box, $object_id = 0, $main_object_type = 'post' ) {
+
+		if ( ! array_key_exists( $rest_box->cmb->cmb_id, $values ) ) {
+			return false;
+		}
+
+		$rest_box->cmb->object_id( $object_id );
+		$rest_box->cmb->object_type( $main_object_type );
+
+		return $rest_box->sanitize_box_values( $values );
 	}
 
 	/**
@@ -607,7 +668,7 @@ class CMB2_REST extends CMB2_Hookup_Base {
 			return;
 		}
 
-		$this->cmb->data_to_save[ $field->_id() ] = $values[ $this->cmb->cmb_id ][ $field->_id() ];
+		$this->cmb->data_to_save[ $field->_id( '', false ) ] = $values[ $this->cmb->cmb_id ][ $field->_id( '', false ) ];
 
 		return $this->cmb->save_group_field( $field );
 	}
@@ -629,17 +690,29 @@ class CMB2_REST extends CMB2_Hookup_Base {
 		return $protected;
 	}
 
-	protected static function get_object_id( $object, $object_type = 'post' ) {
+	/**
+	 * Get the object ID for the given object/type.
+	 *
+	 * @since  2.2.3
+	 *
+	 * @param  mixed  $object      The object to get the ID for.
+	 * @param  string $object_type The object type we are looking for.
+	 *
+	 * @return int                 The object ID if found.
+	 */
+	public static function get_object_id( $object, $object_type = 'post' ) {
 		switch ( $object_type ) {
 			case 'user':
 			case 'post':
 				if ( isset( $object->ID ) ) {
 					return intval( $object->ID );
 				}
+				// no break
 			case 'comment':
 				if ( isset( $object->comment_ID ) ) {
 					return intval( $object->comment_ID );
 				}
+				// no break
 			case 'term':
 				if ( is_array( $object ) && isset( $object['term_id'] ) ) {
 					return intval( $object['term_id'] );
@@ -690,12 +763,29 @@ class CMB2_REST extends CMB2_Hookup_Base {
 	 *
 	 * @return mixed                            False if field can't be read or edited or true|CMB2_Field object.
 	 */
-	protected function field_can( $type = 'read_fields', $field_id, $return_object = false ) {
+	protected function field_can( $type, $field_id, $return_object = false ) {
 		if ( ! in_array( $field_id instanceof CMB2_Field ? $field_id->id() : $field_id, $this->{$type}, true ) ) {
 			return false;
 		}
 
-		return $return_object ? $this->cmb->get_field( $field_id ) : true;
+		if ( ! $return_object ) {
+			return true;
+		}
+
+		$field = $this->cmb->get_field( $field_id );
+
+		// A cached field keeps the object it was built for, so rebuild it once the box points elsewhere.
+		if (
+			$field
+			&& (
+				(string) $field->object_id !== (string) $this->cmb->object_id()
+				|| $field->object_type !== $this->cmb->object_type()
+			)
+		) {
+			$field = $this->cmb->get_field( $field->id(), null, true );
+		}
+
+		return $field;
 	}
 
 	/**
@@ -732,6 +822,171 @@ class CMB2_REST extends CMB2_Hookup_Base {
 	 */
 	public static function get_all() {
 		return self::$boxes;
+	}
+
+	/**
+	 * Determines whether a box is a REST-readable options-page box.
+	 *
+	 * WordPress core exposes object meta reads publicly, but gates settings/options
+	 * reads behind a capability (see WP_REST_Settings_Controller). This helper
+	 * identifies the CMB2 boxes that map to that options/settings category so their
+	 * REST reads can be aligned with the same core convention.
+	 *
+	 * @since  2.13.0
+	 *
+	 * @param  CMB2 $cmb The CMB2 box object to check.
+	 *
+	 * @return bool      Whether the box is an options-page box exposed for REST reads.
+	 */
+	public static function is_options_page_box( CMB2 $cmb ) {
+		return $cmb->is_options_page_mb() && self::is_readable( $cmb->prop( 'show_in_rest' ) );
+	}
+
+	/**
+	 * Whether a box explicitly declares how its REST reads are permissioned.
+	 *
+	 * A box which sets the `rest_read_capability` property to a recognized value
+	 * (`false`, `true`, or a capability string) has declared its intent, so CMB2 should
+	 * neither second-guess it via the site-wide alignment filter nor nag about it.
+	 *
+	 * Only the box property is consulted: a field-level declaration speaks for that
+	 * field, not for the box.
+	 *
+	 * @since  2.13.0
+	 *
+	 * @param  CMB2 $cmb The CMB2 box object to check.
+	 *
+	 * @return bool      Whether the box declares an explicit read permission.
+	 */
+	public static function has_explicit_rest_read_capability( CMB2 $cmb ) {
+		return null !== self::declared_read_capability( $cmb->prop( 'rest_read_capability' ), $cmb );
+	}
+
+	/**
+	 * Translates a `rest_read_capability` declaration into the capability it requires.
+	 *
+	 * Recognized values, all of which resolve to a capability string so the caller has
+	 * a single kind of answer to act on:
+	 *
+	 * - false            Reads are not permitted, for anyone. Maps to WordPress's
+	 *                    `do_not_allow` pseudo-capability, which WP_User::has_cap()
+	 *                    denies unconditionally — administrators included.
+	 * - true             Reads are permitted for everyone. Maps to WordPress's `exist`
+	 *                    pseudo-capability, which WP_User::has_cap() grants
+	 *                    unconditionally to every visitor, logged out included
+	 *                    ("Everyone is allowed to exist").
+	 * - 'box-capability' Reads require the box's own `capability` property (falling
+	 *                    back to `manage_options`). This is a reserved value, not a
+	 *                    real WordPress capability: it is the only spelling of "gate by
+	 *                    this box's capability" which does not duplicate a value that
+	 *                    lives elsewhere and can drift out of sync. On a field, it
+	 *                    means "gate this field by whatever the box's capability is".
+	 * - string           Reads require the named capability, e.g. `edit_posts`. Since
+	 *                    the two booleans are spelled as capabilities, `'exist'` and
+	 *                    `'do_not_allow'` work as literal strings too, with the same
+	 *                    meanings.
+	 *
+	 * Anything else (null, an empty string, other types) is not a declaration.
+	 *
+	 * @since  2.13.0
+	 *
+	 * @param  mixed $declared The declared value.
+	 * @param  CMB2  $cmb      The CMB2 box object the declaration was made on or within.
+	 *
+	 * @return string|null     The capability to require, or null if the value is not a
+	 *                         declaration.
+	 */
+	protected static function declared_read_capability( $declared, CMB2 $cmb ) {
+		if ( is_bool( $declared ) ) {
+			return $declared ? 'exist' : 'do_not_allow';
+		}
+
+		if ( 'box-capability' === $declared ) {
+			return self::get_box_capability( $cmb );
+		}
+
+		if ( is_string( $declared ) && '' !== trim( $declared ) ) {
+			return $declared;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolves the capability which gates REST reads of the given box or field, if any.
+	 *
+	 * The `rest_read_capability` property is the primary interface, and takes
+	 * precedence over the site-wide filter entirely. It is resolved in the same
+	 * cascading order as `show_in_rest` (see declare_read_edit_fields()): the field's
+	 * own declaration wins, else the box's, else the default policy.
+	 *
+	 * See declared_read_capability() for the recognized values. With no declaration at
+	 * either level, CMB2's historical behavior applies: reads are public, except that
+	 * options-page box reads are gated by the box `capability` when the
+	 * `cmb2_rest_enforce_options_page_read_permissions` filter is enabled.
+	 *
+	 * @since  2.13.0
+	 *
+	 * @param  CMB2                   $cmb   The CMB2 box object being read.
+	 * @param  CMB2_Field|array|null  $field The field being read, when the read is of a
+	 *                                       single field rather than the box itself.
+	 *
+	 * @return string|null The capability to require, or null when reads are not gated.
+	 */
+	public static function get_rest_read_capability( CMB2 $cmb, $field = null ) {
+		$field_args = $field instanceof CMB2_Field ? $field->args() : $field;
+
+		if ( is_array( $field_args ) && isset( $field_args['rest_read_capability'] ) ) {
+			$capability = self::declared_read_capability( $field_args['rest_read_capability'], $cmb );
+
+			if ( null !== $capability ) {
+				return $capability;
+			}
+		}
+
+		$capability = self::declared_read_capability( $cmb->prop( 'rest_read_capability' ), $cmb );
+
+		if ( null !== $capability ) {
+			return $capability;
+		}
+
+		// Declared at neither level: only options-page boxes, and only when opted in site-wide.
+		if ( ! self::is_options_page_box( $cmb ) ) {
+			return null;
+		}
+
+		/**
+		 * Whether to align options-page box REST reads with WordPress core's
+		 * settings/options convention (reads gated behind a capability).
+		 *
+		 * Defaults to false, preserving CMB2's historical public-read behavior. Only
+		 * consulted for boxes which have not declared a `rest_read_capability`.
+		 *
+		 * @since 2.13.0
+		 *
+		 * @param bool $enforce Whether to gate options-page reads behind a capability.
+		 * @param CMB2 $cmb     The CMB2 box object being read.
+		 */
+		if ( ! apply_filters( 'cmb2_rest_enforce_options_page_read_permissions', false, $cmb ) ) {
+			return null;
+		}
+
+		return self::get_box_capability( $cmb );
+	}
+
+	/**
+	 * The box's `capability` property, falling back to `manage_options`.
+	 *
+	 * @since  2.13.0
+	 *
+	 * @param  CMB2 $cmb The CMB2 box object.
+	 *
+	 * @return string    The capability.
+	 */
+	protected static function get_box_capability( CMB2 $cmb ) {
+		$capability = $cmb->prop( 'capability' );
+
+		return empty( $capability ) ? 'manage_options' : $capability;
 	}
 
 	/**
