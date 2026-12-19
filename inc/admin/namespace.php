@@ -62,6 +62,8 @@ function admin_page() {
 
 		<?php render_christmas_card_filter(); ?>
 
+		<div id="address-book-card-status" class="screen-reader-text" aria-live="polite"></div>
+
 		<table class="wp-list-table widefat fixed striped addresses">
 			<thead>
 				<tr>
@@ -233,41 +235,119 @@ function render_christmas_card_filter() {
  * @param WP_Post $address The address post object.
  */
 function render_christmas_card_toggle( $address ) {
-	$on_list = \AddressBook\is_on_christmas_card_list( $address->ID );
-	$class   = $on_list ? 'address-book-card-status is-on' : 'address-book-card-status is-off';
-	$label   = $on_list ? __( 'On list', 'address-book' ) : __( 'Off list', 'address-book' );
+	$state = get_toggle_state( $address->ID );
+	$class = $state['on'] ? 'address-book-card-status is-on' : 'address-book-card-status is-off';
 
 	if ( ! current_user_can( 'edit_post', $address->ID ) || ! current_user_can( get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY )->cap->assign_terms ) ) {
-		printf( '<span class="%s">%s</span>', esc_attr( $class ), esc_html( $label ) );
+		printf( '<span class="%s">%s</span>', esc_attr( $class ), esc_html( $state['label'] ) );
 		return;
 	}
-
-	$action_text = $on_list
-		// Translators: %s is the address name.
-		? sprintf( __( 'Take %s off the Christmas card list', 'address-book' ), $address->post_title )
-		// Translators: %s is the address name.
-		: sprintf( __( 'Put %s on the Christmas card list', 'address-book' ), $address->post_title );
 	?>
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="address-book-card-toggle">
 		<input type="hidden" name="action" value="ab_toggle_christmas_card" />
 		<input type="hidden" name="post_id" value="<?php echo absint( $address->ID ); ?>" />
-		<input type="hidden" name="status" value="<?php echo esc_attr( $on_list ? 'off' : 'on' ); ?>" />
+		<input type="hidden" name="status" value="<?php echo esc_attr( $state['next_status'] ); ?>" />
 		<input type="hidden" name="christmas_card" value="<?php echo esc_attr( get_christmas_card_filter() ); ?>" />
 		<?php wp_nonce_field( 'ab_toggle_christmas_card_' . $address->ID, '_ab_card_nonce', false ); ?>
-		<button type="submit" class="<?php echo esc_attr( $class ); ?>" title="<?php echo esc_attr( $action_text ); ?>">
-			<?php echo esc_html( $label ); ?>
-			<span class="screen-reader-text"><?php echo esc_html( $action_text ); ?></span>
+		<button type="submit" class="<?php echo esc_attr( $class ); ?>" title="<?php echo esc_attr( $state['action_text'] ); ?>">
+			<span class="address-book-card-label"><?php echo esc_html( $state['label'] ); ?></span>
+			<span class="screen-reader-text"><?php echo esc_html( $state['action_text'] ); ?></span>
 		</button>
 	</form>
 	<?php
 }
 
 /**
- * Puts an address on or takes it off the Christmas card list, then goes back
- * to the Address Book page.
+ * Validates a Christmas card toggle request.
  *
- * The form sends the status to set rather than "flip", so a double submit or
- * a stale page can't toggle an address the wrong way.
+ * Checks, in order: the per-address nonce, that the ID is an address, that
+ * the user can edit it and assign the term, and that the status is on or off.
+ * The status is the one to set rather than "flip", so a double submit or a
+ * stale page can't toggle an address the wrong way.
+ *
+ * @since  0.5.1
+ * @return array|\WP_Error Array with 'post_id' and 'on' keys, or a WP_Error
+ *                         whose data holds the HTTP status.
+ */
+function validate_toggle_request() {
+	$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
+	$nonce   = isset( $_POST['_ab_card_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_ab_card_nonce'] ) ) : '';
+
+	if ( ! wp_verify_nonce( $nonce, 'ab_toggle_christmas_card_' . $post_id ) ) {
+		return new \WP_Error( 'ab_bad_nonce', __( 'This page has expired. Reload it and try again.', 'address-book' ), [ 'status' => 403 ] );
+	}
+
+	if ( ! $post_id || 'ab_address' !== get_post_type( $post_id ) ) {
+		return new \WP_Error( 'ab_no_address', __( 'That address could not be found.', 'address-book' ), [ 'status' => 404 ] );
+	}
+
+	$taxonomy = get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY );
+
+	if ( ! $taxonomy || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+		return new \WP_Error( 'ab_forbidden', __( 'Sorry, you are not allowed to change this address.', 'address-book' ), [ 'status' => 403 ] );
+	}
+
+	$status = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '';
+
+	if ( ! in_array( $status, [ 'on', 'off' ], true ) ) {
+		return new \WP_Error( 'ab_bad_status', __( 'Invalid Christmas card status.', 'address-book' ), [ 'status' => 400 ] );
+	}
+
+	return [
+		'post_id' => $post_id,
+		'on'      => 'on' === $status,
+	];
+}
+
+/**
+ * The state of an address's toggle, for the AJAX response and the page.
+ *
+ * @since  0.5.1
+ * @param  int $post_id An address post ID.
+ * @return array        The status, button label, next status to send and action text.
+ */
+function get_toggle_state( $post_id ) {
+	$on_list = \AddressBook\is_on_christmas_card_list( $post_id );
+	$title   = get_the_title( $post_id );
+
+	return [
+		'on'          => $on_list,
+		'label'       => $on_list ? __( 'On list', 'address-book' ) : __( 'Off list', 'address-book' ),
+		'next_status' => $on_list ? 'off' : 'on',
+		'action_text' => $on_list
+			// Translators: %s is the address name.
+			? sprintf( __( 'Take %s off the Christmas card list', 'address-book' ), $title )
+			// Translators: %s is the address name.
+			: sprintf( __( 'Put %s on the Christmas card list', 'address-book' ), $title ),
+	];
+}
+
+/**
+ * Switches an address's Christmas card status in place, for the Address Book
+ * page's script.
+ *
+ * Hooked to wp_ajax_ab_toggle_christmas_card only, so logged-out requests
+ * never reach it.
+ *
+ * @since 0.5.1
+ */
+function ajax_toggle_christmas_card() {
+	$request = validate_toggle_request();
+
+	if ( is_wp_error( $request ) ) {
+		wp_send_json_error( [ 'message' => $request->get_error_message() ], $request->get_error_data()['status'] );
+	}
+
+	if ( ! \AddressBook\set_christmas_card_status( $request['post_id'], $request['on'] ) && \AddressBook\is_on_christmas_card_list( $request['post_id'] ) !== $request['on'] ) {
+		wp_send_json_error( [ 'message' => __( 'The Christmas card status could not be saved.', 'address-book' ) ], 500 );
+	}
+
+	wp_send_json_success( get_toggle_state( $request['post_id'] ) );
+}
+
+/**
+ * Puts an address on or takes it off the Christmas card list, then goes back
+ * to the Address Book page. Used when JavaScript is off.
  *
  * Hooked to admin_post_ab_toggle_christmas_card only, so logged-out requests
  * never reach it.
@@ -275,58 +355,45 @@ function render_christmas_card_toggle( $address ) {
  * @since 0.5.0
  */
 function handle_toggle_christmas_card() {
-	$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
+	$request = validate_toggle_request();
 
-	check_admin_referer( 'ab_toggle_christmas_card_' . $post_id, '_ab_card_nonce' );
-
-	if ( ! $post_id || 'ab_address' !== get_post_type( $post_id ) ) {
+	if ( is_wp_error( $request ) ) {
 		wp_die(
-			esc_html__( 'That address could not be found.', 'address-book' ),
+			esc_html( $request->get_error_message() ),
 			'',
 			[
-				'response'  => 404,
+				'response'  => absint( $request->get_error_data()['status'] ),
 				'back_link' => true,
 			]
 		);
 	}
 
-	$taxonomy = get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY );
+	\AddressBook\set_christmas_card_status( $request['post_id'], $request['on'] );
 
-	if ( ! $taxonomy || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
-		wp_die(
-			esc_html__( 'Sorry, you are not allowed to change this address.', 'address-book' ),
-			'',
-			[
-				'response'  => 403,
-				'back_link' => true,
-			]
-		);
-	}
+	wp_safe_redirect( address_book_page_path( get_christmas_card_filter() ) . '#address-' . $request['post_id'] );
+	exit;
+}
 
-	$status = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '';
+/**
+ * The Address Book page as a path with no host, keeping the filter.
+ *
+ * WordPress only lets wp_safe_redirect() go to the home_url() host. On a site whose front
+ * end is on another host than the admin, a full admin URL fails that check
+ * and the redirect falls back to the dashboard. A path with no host always
+ * passes and stays on the admin host.
+ *
+ * @since  0.5.1
+ * @param  string $filter 'on', 'off' or '' for no filter.
+ * @return string         The path and query of the Address Book page.
+ */
+function address_book_page_path( $filter = '' ) {
+	$args = [ 'page' => 'address-book' ];
 
-	if ( ! in_array( $status, [ 'on', 'off' ], true ) ) {
-		wp_die(
-			esc_html__( 'Invalid Christmas card status.', 'address-book' ),
-			'',
-			[
-				'response'  => 400,
-				'back_link' => true,
-			]
-		);
-	}
-
-	\AddressBook\set_christmas_card_status( $post_id, 'on' === $status );
-
-	$args   = [ 'page' => 'address-book' ];
-	$filter = get_christmas_card_filter();
-
-	if ( '' !== $filter ) {
+	if ( in_array( $filter, [ 'on', 'off' ], true ) ) {
 		$args['christmas_card'] = $filter;
 	}
 
-	wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) . '#address-' . $post_id );
-	exit;
+	return add_query_arg( $args, wp_parse_url( admin_url( 'admin.php' ), PHP_URL_PATH ) );
 }
 
 /**
@@ -361,10 +428,27 @@ function enqueue_styles( $hook_suffix ) {
 		button.address-book-card-status:hover,
 		button.address-book-card-status:focus { filter: brightness( 1.15 ); }
 		button.address-book-card-status:focus { outline: 2px solid #2271b1; outline-offset: 2px; }
+		button.address-book-card-status[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 		.address-book-list .column-christmas-card { width: 8em; }
 	';
 
-	wp_register_style( 'address-book-admin', false, [], '0.5.0' );
+	wp_register_style( 'address-book-admin', false, [], '0.5.1' );
 	wp_enqueue_style( 'address-book-admin' );
 	wp_add_inline_style( 'address-book-admin', $css );
+
+	wp_enqueue_script(
+		'address-book-christmas-card',
+		plugins_url( 'assets/js/christmas-card.js', dirname( __DIR__, 2 ) . '/plugin.php' ),
+		[],
+		'0.5.1',
+		true
+	);
+	wp_localize_script(
+		'address-book-christmas-card',
+		'addressBookChristmasCard',
+		[
+			'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
+			'errorMsg' => __( 'The Christmas card status could not be changed. Reload the page and try again.', 'address-book' ),
+		]
+	);
 }
