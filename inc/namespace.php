@@ -21,6 +21,17 @@ const REWRITE_OPTION = 'address_book_rewrite_version';
 const REWRITE_VERSION = '0.4';
 
 /**
+ * Taxonomy recording whether an address is on the Christmas card list.
+ */
+const CHRISTMAS_CARD_TAXONOMY = 'ab_christmas_card';
+
+/**
+ * Slug of the single term in CHRISTMAS_CARD_TAXONOMY. An address with this
+ * term is on the list; an address without it is off the list.
+ */
+const CHRISTMAS_CARD_TERM = 'on-list';
+
+/**
  * Bootstrap the plugin.
  *
  * Registers actions and filter required to run the plugin.
@@ -32,6 +43,7 @@ function bootstrap() {
 	add_action( 'init', __NAMESPACE__ . '\\CPT\\register_address' );
 	add_action( 'init', __NAMESPACE__ . '\\CPT\\register_taxonomies' );
 	add_action( 'init', __NAMESPACE__ . '\\CPT\\insert_relationships' );
+	add_action( 'init', __NAMESPACE__ . '\\CPT\\insert_christmas_card_term' );
 	add_action( 'init', __NAMESPACE__ . '\\maybe_flush_rewrite_rules', 99 );
 	add_action( 'save_post', __NAMESPACE__ . '\\CPT\\save_old_address', 10, 2 );
 	add_action( 'cmb2_init', __NAMESPACE__ . '\\CMB2\\address_meta' );
@@ -41,6 +53,8 @@ function bootstrap() {
 	add_action( 'admin_menu', __NAMESPACE__ . '\\Admin\\remove_cpt_menu' );
 	add_action( 'admin_menu', __NAMESPACE__ . '\\Admin\\add_menus' );
 	add_action( 'parent_file', __NAMESPACE__ . '\\Admin\\taxonomy_parent' );
+	add_action( 'admin_enqueue_scripts', __NAMESPACE__ . '\\Admin\\enqueue_styles' );
+	add_action( 'admin_post_ab_toggle_christmas_card', __NAMESPACE__ . '\\Admin\\handle_toggle_christmas_card' );
 
 	add_filter( 'enter_title_here', __NAMESPACE__ . '\\CPT\\change_title_placeholder' );
 	add_filter( '_wp_post_revision_fields', __NAMESPACE__ . '\\CPT\\old_address_revision_fields' );
@@ -174,4 +188,41 @@ function flush_cached_addresses( $post_id ) {
 	}
 
 	wp_cache_delete( 'full_address_list', 'address_book' );
+}
+
+/**
+ * Whether an address is on the Christmas card list.
+ *
+ * @since  0.5.0
+ * @param  int $post_id An address post ID.
+ * @return bool         True if the address is on the list.
+ */
+function is_on_christmas_card_list( $post_id ) {
+	return has_term( CHRISTMAS_CARD_TERM, CHRISTMAS_CARD_TAXONOMY, absint( $post_id ) );
+}
+
+/**
+ * Put an address on, or take it off, the Christmas card list.
+ *
+ * Does no capability check: callers must check before calling.
+ *
+ * @since  0.5.0
+ * @param  int  $post_id An address post ID.
+ * @param  bool $on      True to put the address on the list, false to take it off.
+ * @return bool          True on success, false on failure.
+ */
+function set_christmas_card_status( $post_id, $on ) {
+	$post_id = absint( $post_id );
+
+	if ( 'ab_address' !== get_post_type( $post_id ) ) {
+		return false;
+	}
+
+	if ( $on ) {
+		$result = wp_set_object_terms( $post_id, CHRISTMAS_CARD_TERM, CHRISTMAS_CARD_TAXONOMY, true );
+	} else {
+		$result = wp_remove_object_terms( $post_id, CHRISTMAS_CARD_TERM, CHRISTMAS_CARD_TAXONOMY );
+	}
+
+	return ! is_wp_error( $result ) && false !== $result;
 }

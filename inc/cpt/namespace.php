@@ -98,6 +98,43 @@ function register_taxonomies() {
 			'slug'          => 'relationship',
 		]
 	);
+
+	/*
+	 * Christmas card list. One term, CHRISTMAS_CARD_TERM: an address with it is
+	 * on the list, an address without it is off. Hierarchical so the edit screen
+	 * gets a plain checkbox that saves by term ID.
+	 *
+	 * Nobody may manage, edit or delete the term itself, so it can't be renamed
+	 * or deleted out from under the toggle. Assigning it needs `edit_posts`,
+	 * the same capability the Address Book screens use.
+	 */
+	register_extended_taxonomy(
+		\AddressBook\CHRISTMAS_CARD_TAXONOMY,
+		'ab_address',
+		array_merge(
+			private_taxonomy_args(),
+			[
+				'hierarchical'       => true,
+				'meta_box'           => 'simple',
+				'dashboard_glance'   => false,
+				'show_in_menu'       => false,
+				'show_in_quick_edit' => false,
+				'show_admin_column'  => false,
+				'admin_cols'         => [],
+				'capabilities'       => [
+					'manage_terms' => 'do_not_allow',
+					'edit_terms'   => 'do_not_allow',
+					'delete_terms' => 'do_not_allow',
+					'assign_terms' => 'edit_posts',
+				],
+			]
+		),
+		[
+			'singular' => esc_html__( 'Christmas Card', 'address-book' ),
+			'plural'   => esc_html__( 'Christmas Card', 'address-book' ),
+			'slug'     => 'christmas-card',
+		]
+	);
 }
 
 /**
@@ -180,6 +217,26 @@ function insert_relationships() {
 		'slug'        => 'acquaintance',
 		'description' => __( 'Friends of friends and people who are not close.', 'address-book' ),
 	] );
+}
+
+/**
+ * Insert the single Christmas card list term if it's missing.
+ *
+ * @since 0.5.0
+ */
+function insert_christmas_card_term() {
+	if ( term_exists( \AddressBook\CHRISTMAS_CARD_TERM, \AddressBook\CHRISTMAS_CARD_TAXONOMY ) ) {
+		return;
+	}
+
+	wp_insert_term(
+		__( 'On the list', 'address-book' ),
+		\AddressBook\CHRISTMAS_CARD_TAXONOMY,
+		[
+			'slug'        => \AddressBook\CHRISTMAS_CARD_TERM,
+			'description' => __( 'Addresses that get a Christmas card.', 'address-book' ),
+		]
+	);
 }
 
 /**

@@ -60,6 +60,8 @@ function admin_page() {
 		<a href="#" class="page-title-action"><?php esc_html_e( 'Print', 'address-book' ); ?></a>
 		<hr class="wp-header-end">
 
+		<?php render_christmas_card_filter(); ?>
+
 		<table class="wp-list-table widefat fixed striped addresses">
 			<thead>
 				<tr>
@@ -80,6 +82,9 @@ function admin_page() {
 					</th>
 					<th scope="col" id="relationship" class="manage-column column-relationship">
 						<?php esc_html_e( 'Relationship', 'address-book' ); ?>
+					</th>
+					<th scope="col" class="manage-column column-christmas-card">
+						<?php esc_html_e( 'Christmas Card', 'address-book' ); ?>
 					</th>
 				</tr>
 			</thead>
@@ -105,6 +110,9 @@ function admin_page() {
 					</th>
 					<th scope="col" id="relationship" class="manage-column column-relationship">
 						<?php esc_html_e( 'Relationship', 'address-book' ); ?>
+					</th>
+					<th scope="col" class="manage-column column-christmas-card">
+						<?php esc_html_e( 'Christmas Card', 'address-book' ); ?>
 					</th>
 				</tr>
 			</tfoot>
@@ -142,6 +150,9 @@ function render_address( $address ) {
 		<td class="relationship column-relationship">
 			<?php echo get_the_term_list( $address->ID, 'relationship', '', ', ' ); ?>
 		</td>
+		<td class="christmas-card column-christmas-card" data-colname="<?php esc_attr_e( 'Christmas Card', 'address-book' ); ?>">
+			<?php render_christmas_card_toggle( $address ); ?>
+		</td>
 	</tr>
 	<?php
 }
@@ -152,7 +163,208 @@ function render_address( $address ) {
  * @since 0.2.1
  */
 function the_address_list() {
+	$filter = get_christmas_card_filter();
+
 	foreach ( \AddressBook\get_addresses() as $address ) {
+		if ( '' !== $filter ) {
+			$on_list = \AddressBook\is_on_christmas_card_list( $address->ID );
+
+			if ( ( 'on' === $filter && ! $on_list ) || ( 'off' === $filter && $on_list ) ) {
+				continue;
+			}
+		}
+
 		render_address( $address );
 	}
+}
+
+/**
+ * The Christmas card filter in the current request, if it's a valid one.
+ *
+ * Only reads the value to decide what to show, so it needs no nonce.
+ *
+ * @since  0.5.0
+ * @return string 'on', 'off', or '' for no filter.
+ */
+function get_christmas_card_filter() {
+	if ( ! isset( $_REQUEST['christmas_card'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return '';
+	}
+
+	$filter = sanitize_key( wp_unslash( $_REQUEST['christmas_card'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+	return in_array( $filter, [ 'on', 'off' ], true ) ? $filter : '';
+}
+
+/**
+ * Renders the Christmas card filter above the address list.
+ *
+ * @since 0.5.0
+ */
+function render_christmas_card_filter() {
+	$filter  = get_christmas_card_filter();
+	$options = [
+		''    => __( 'All addresses', 'address-book' ),
+		'on'  => __( 'On the Christmas card list', 'address-book' ),
+		'off' => __( 'Off the Christmas card list', 'address-book' ),
+	];
+	?>
+	<form method="get" class="address-book-filters">
+		<input type="hidden" name="page" value="address-book" />
+		<label for="address-book-christmas-card-filter" class="screen-reader-text"><?php esc_html_e( 'Filter by Christmas card status', 'address-book' ); ?></label>
+		<select name="christmas_card" id="address-book-christmas-card-filter">
+			<?php foreach ( $options as $value => $label ) : ?>
+				<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $filter, $value ); ?>><?php echo esc_html( $label ); ?></option>
+			<?php endforeach; ?>
+		</select>
+		<?php submit_button( __( 'Filter', 'address-book' ), '', 'filter_action', false ); ?>
+	</form>
+	<?php
+}
+
+/**
+ * Renders the red/green Christmas card toggle for one address.
+ *
+ * It's a small POST form so the change goes through admin-post.php with a
+ * nonce and a capability check. Users who can't edit the address see the
+ * status without the button.
+ *
+ * @since 0.5.0
+ * @param WP_Post $address The address post object.
+ */
+function render_christmas_card_toggle( $address ) {
+	$on_list = \AddressBook\is_on_christmas_card_list( $address->ID );
+	$class   = $on_list ? 'address-book-card-status is-on' : 'address-book-card-status is-off';
+	$label   = $on_list ? __( 'On list', 'address-book' ) : __( 'Off list', 'address-book' );
+
+	if ( ! current_user_can( 'edit_post', $address->ID ) || ! current_user_can( get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY )->cap->assign_terms ) ) {
+		printf( '<span class="%s">%s</span>', esc_attr( $class ), esc_html( $label ) );
+		return;
+	}
+
+	$action_text = $on_list
+		// Translators: %s is the address name.
+		? sprintf( __( 'Take %s off the Christmas card list', 'address-book' ), $address->post_title )
+		// Translators: %s is the address name.
+		: sprintf( __( 'Put %s on the Christmas card list', 'address-book' ), $address->post_title );
+	?>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="address-book-card-toggle">
+		<input type="hidden" name="action" value="ab_toggle_christmas_card" />
+		<input type="hidden" name="post_id" value="<?php echo absint( $address->ID ); ?>" />
+		<input type="hidden" name="status" value="<?php echo esc_attr( $on_list ? 'off' : 'on' ); ?>" />
+		<input type="hidden" name="christmas_card" value="<?php echo esc_attr( get_christmas_card_filter() ); ?>" />
+		<?php wp_nonce_field( 'ab_toggle_christmas_card_' . $address->ID, '_ab_card_nonce', false ); ?>
+		<button type="submit" class="<?php echo esc_attr( $class ); ?>" title="<?php echo esc_attr( $action_text ); ?>">
+			<?php echo esc_html( $label ); ?>
+			<span class="screen-reader-text"><?php echo esc_html( $action_text ); ?></span>
+		</button>
+	</form>
+	<?php
+}
+
+/**
+ * Puts an address on or takes it off the Christmas card list, then goes back
+ * to the Address Book page.
+ *
+ * The form sends the status to set rather than "flip", so a double submit or
+ * a stale page can't toggle an address the wrong way.
+ *
+ * Hooked to admin_post_ab_toggle_christmas_card only, so logged-out requests
+ * never reach it.
+ *
+ * @since 0.5.0
+ */
+function handle_toggle_christmas_card() {
+	$post_id = isset( $_POST['post_id'] ) ? absint( wp_unslash( $_POST['post_id'] ) ) : 0;
+
+	check_admin_referer( 'ab_toggle_christmas_card_' . $post_id, '_ab_card_nonce' );
+
+	if ( ! $post_id || 'ab_address' !== get_post_type( $post_id ) ) {
+		wp_die(
+			esc_html__( 'That address could not be found.', 'address-book' ),
+			'',
+			[
+				'response'  => 404,
+				'back_link' => true,
+			]
+		);
+	}
+
+	$taxonomy = get_taxonomy( \AddressBook\CHRISTMAS_CARD_TAXONOMY );
+
+	if ( ! $taxonomy || ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+		wp_die(
+			esc_html__( 'Sorry, you are not allowed to change this address.', 'address-book' ),
+			'',
+			[
+				'response'  => 403,
+				'back_link' => true,
+			]
+		);
+	}
+
+	$status = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '';
+
+	if ( ! in_array( $status, [ 'on', 'off' ], true ) ) {
+		wp_die(
+			esc_html__( 'Invalid Christmas card status.', 'address-book' ),
+			'',
+			[
+				'response'  => 400,
+				'back_link' => true,
+			]
+		);
+	}
+
+	\AddressBook\set_christmas_card_status( $post_id, 'on' === $status );
+
+	$args   = [ 'page' => 'address-book' ];
+	$filter = get_christmas_card_filter();
+
+	if ( '' !== $filter ) {
+		$args['christmas_card'] = $filter;
+	}
+
+	wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) . '#address-' . $post_id );
+	exit;
+}
+
+/**
+ * Adds the red/green styles for the Christmas card column on the Address Book page.
+ *
+ * @since 0.5.0
+ * @param string $hook_suffix The current admin page.
+ */
+function enqueue_styles( $hook_suffix ) {
+	if ( 'toplevel_page_address-book' !== $hook_suffix ) {
+		return;
+	}
+
+	$css = '
+		.address-book-filters { margin: 8px 0; }
+		.address-book-card-toggle { margin: 0; }
+		.address-book-card-status {
+			display: inline-block;
+			min-width: 5.5em;
+			padding: 3px 10px;
+			border: 0;
+			border-radius: 999px;
+			color: #fff;
+			font-size: 12px;
+			font-weight: 600;
+			line-height: 1.6;
+			text-align: center;
+		}
+		.address-book-card-status.is-on { background: #007017; }
+		.address-book-card-status.is-off { background: #b32d2e; }
+		button.address-book-card-status { cursor: pointer; }
+		button.address-book-card-status:hover,
+		button.address-book-card-status:focus { filter: brightness( 1.15 ); }
+		button.address-book-card-status:focus { outline: 2px solid #2271b1; outline-offset: 2px; }
+		.address-book-list .column-christmas-card { width: 8em; }
+	';
+
+	wp_register_style( 'address-book-admin', false, [], '0.5.0' );
+	wp_enqueue_style( 'address-book-admin' );
+	wp_add_inline_style( 'address-book-admin', $css );
 }
