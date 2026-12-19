@@ -3,7 +3,7 @@
 **Requires at least:** 4.4  
 **Tested up to:**      4.9.1  
 **Requires PHP:**      7.4  
-**Stable tag:**        0.5.0  
+**Stable tag:**        0.5.1  
 **License:**           GPLv3  
 **License URI:**       http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -19,6 +19,10 @@ A WordPress plugin for storing and maintaining addresses.
 2. Activate Address Book through the 'Plugins' menu in WordPress.
 
 ## Changelog ##
+
+### 0.5.1 ###
+
+* Switch the Christmas card pill in place without reloading the page, and fix the toggle landing on the dashboard when the site's front end is on another host, in https://github.com/jazzsequence/Address-Book/pull/34
 
 ### 0.5.0 ###
 
