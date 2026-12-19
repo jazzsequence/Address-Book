@@ -10,6 +10,7 @@
  * @license   GPL-2.0+
  * @link      https://cmb2.io
  */
+#[AllowDynamicProperties] // phpcs:ignore PHPCompatibility.Attributes.NewAttributes -- Back-compat: allow dynamic props (PHP 8.2+) on this class + subclasses.
 class CMB2_Field_Display {
 
 	/**
@@ -36,72 +37,93 @@ class CMB2_Field_Display {
 	 * @return CMB2_Field_Display
 	 */
 	public static function get( CMB2_Field $field ) {
-		switch ( $field->type() ) {
-			case 'text_url':
-				$type = new CMB2_Display_Text_Url( $field );
-				break;
-			case 'text_money':
-				$type = new CMB2_Display_Text_Money( $field );
-				break;
-			case 'colorpicker':
-				$type = new CMB2_Display_Colorpicker( $field );
-				break;
-			case 'checkbox':
-				$type = new CMB2_Display_Checkbox( $field );
-				break;
-			case 'wysiwyg':
-			case 'textarea_small':
-				$type = new CMB2_Display_Textarea( $field );
-				break;
-			case 'textarea_code':
-				$type = new CMB2_Display_Textarea_Code( $field );
-				break;
-			case 'text_time':
-				$type = new CMB2_Display_Text_Time( $field );
-				break;
-			case 'text_date':
-			case 'text_date_timestamp':
-			case 'text_datetime_timestamp':
-				$type = new CMB2_Display_Text_Date( $field );
-				break;
-			case 'text_datetime_timestamp_timezone':
-				$type = new CMB2_Display_Text_Date_Timezone( $field );
-				break;
-			case 'select':
-			case 'radio':
-			case 'radio_inline':
-				$type = new CMB2_Display_Select( $field );
-				break;
-			case 'multicheck':
-			case 'multicheck_inline':
-				$type = new CMB2_Display_Multicheck( $field );
-				break;
-			case 'taxonomy_radio':
-			case 'taxonomy_radio_inline':
-			case 'taxonomy_select':
-			case 'taxonomy_radio_hierarchical':
-				$type = new CMB2_Display_Taxonomy_Radio( $field );
-				break;
-			case 'taxonomy_multicheck':
-			case 'taxonomy_multicheck_inline':
-			case 'taxonomy_multicheck_hierarchical':
-				$type = new CMB2_Display_Taxonomy_Multicheck( $field );
-				break;
-			case 'file':
-				$type = new CMB2_Display_File( $field );
-				break;
-			case 'file_list':
-				$type = new CMB2_Display_File_List( $field );
-				break;
-			case 'oembed':
-				$type = new CMB2_Display_oEmbed( $field );
-				break;
-			default:
-				$type = new self( $field );
-				break;
-		}// End switch.
+		$fieldtype          = $field->type();
+		$display_class_name = $field->args( 'display_class' );
 
-		return $type;
+		if ( empty( $display_class_name ) ) {
+			switch ( $fieldtype ) {
+				case 'text_url':
+					$display_class_name = 'CMB2_Display_Text_Url';
+					break;
+				case 'text_money':
+					$display_class_name = 'CMB2_Display_Text_Money';
+					break;
+				case 'colorpicker':
+					$display_class_name = 'CMB2_Display_Colorpicker';
+					break;
+				case 'checkbox':
+					$display_class_name = 'CMB2_Display_Checkbox';
+					break;
+				case 'wysiwyg':
+				case 'textarea_small':
+					$display_class_name = 'CMB2_Display_Textarea';
+					break;
+				case 'textarea_code':
+					$display_class_name = 'CMB2_Display_Textarea_Code';
+					break;
+				case 'text_time':
+					$display_class_name = 'CMB2_Display_Text_Time';
+					break;
+				case 'text_date':
+				case 'text_date_timestamp':
+				case 'text_datetime_timestamp':
+					$display_class_name = 'CMB2_Display_Text_Date';
+					break;
+				case 'text_datetime_timestamp_timezone':
+					$display_class_name = 'CMB2_Display_Text_Date_Timezone';
+					break;
+				case 'select':
+				case 'radio':
+				case 'radio_inline':
+					$display_class_name = 'CMB2_Display_Select';
+					break;
+				case 'multicheck':
+				case 'multicheck_inline':
+					$display_class_name = 'CMB2_Display_Multicheck';
+					break;
+				case 'taxonomy_radio':
+				case 'taxonomy_radio_inline':
+				case 'taxonomy_select':
+				case 'taxonomy_select_hierarchical':
+				case 'taxonomy_radio_hierarchical':
+					$display_class_name = 'CMB2_Display_Taxonomy_Radio';
+					break;
+				case 'taxonomy_multicheck':
+				case 'taxonomy_multicheck_inline':
+				case 'taxonomy_multicheck_hierarchical':
+					$display_class_name = 'CMB2_Display_Taxonomy_Multicheck';
+					break;
+				case 'file':
+					$display_class_name = 'CMB2_Display_File';
+					break;
+				case 'file_list':
+					$display_class_name = 'CMB2_Display_File_List';
+					break;
+				case 'oembed':
+					$display_class_name = 'CMB2_Display_oEmbed';
+					break;
+				default:
+					$display_class_name = __CLASS__;
+					break;
+			}// End switch.
+		}
+
+		if ( has_action( "cmb2_display_class_{$fieldtype}" ) ) {
+
+			/**
+			 * Filters the custom field display class used for displaying the field. Class is required to extend CMB2_Type_Base.
+			 *
+			 * The dynamic portion of the hook name, $fieldtype, refers to the (custom) field type.
+			 *
+			 * @since 2.2.4
+			 *
+			 * @param string $display_class_name The custom field display class to use.
+			 * @param object $field              The `CMB2_Field` object.
+			 */
+			$display_class_name = apply_filters( "cmb2_display_class_{$fieldtype}", $display_class_name, $field );
+		}
+
+		return new $display_class_name( $field );
 	}
 
 	/**
@@ -129,11 +151,10 @@ class CMB2_Field_Display {
 			if ( is_array( $this->field->value ) ) {
 
 				// Then loop and output.
-				echo '<ul class="cmb2-' . str_replace( '_', '-', $this->field->type() ) . '">';
+				echo '<ul class="cmb2-' . esc_attr( sanitize_html_class( str_replace( '_', '-', $this->field->type() ) ) ) . '">';
 				foreach ( $this->field->value as $val ) {
 					$this->value = $val;
 					echo '<li>', $this->_display(), '</li>';
-					;
 				}
 				echo '</ul>';
 			}
@@ -148,7 +169,7 @@ class CMB2_Field_Display {
 	 * @since 2.2.2
 	 */
 	protected function _display() {
-		print_r( $this->value );
+		echo esc_html( print_r( $this->value, true ) );
 	}
 }
 
@@ -171,7 +192,7 @@ class CMB2_Display_Text_Money extends CMB2_Field_Display {
 	 */
 	protected function _display() {
 		$this->value = $this->value ? $this->value : '0';
-		echo ( ! $this->field->get_param_callback_result( 'before_field' ) ? '$' : ' ' ), $this->value;
+		echo ( ! $this->field->get_param_callback_result( 'before_field' ) ? '$' : ' ' ), esc_html( print_r( $this->value, true ) );
 	}
 }
 
@@ -264,7 +285,8 @@ class CMB2_Display_Textarea_Code extends CMB2_Field_Display {
 	 * @since 2.2.2
 	 */
 	protected function _display() {
-		echo '<xmp class="cmb2-code">' . print_r( $this->value, true ) . '</xmp>';
+		// Double-encode entities so the browser displays the stored source literally inside <pre>.
+		echo '<pre class="cmb2-code">', htmlspecialchars( print_r( $this->value, true ), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ), '</pre>';
 	}
 }
 
@@ -297,25 +319,26 @@ class CMB2_Display_Text_Date_Timezone extends CMB2_Field_Display {
 	 * @since 2.2.2
 	 */
 	protected function _display() {
-		$field = $this->field;
-
 		if ( empty( $this->value ) ) {
 			return;
 		}
 
-		$datetime = maybe_unserialize( $this->value );
-		$this->value = $tzstring = '';
-
-		if ( $datetime && $datetime instanceof DateTime ) {
-			$tz       = $datetime->getTimezone();
-			$tzstring = $tz->getName();
-			$this->value    = $datetime->getTimestamp();
+		$datetime = CMB2_Utils::get_datetime_from_value( $this->value );
+		if ( ! $datetime || ! $datetime instanceof DateTime ) {
+			return;
 		}
 
-		$date = $this->field->get_timestamp_format( 'date_format', $this->value );
-		$time = $this->field->get_timestamp_format( 'time_format', $this->value );
+		$date     = $datetime->format( stripslashes( $this->field->args( 'date_format' ) ) );
+		$time     = $datetime->format( stripslashes( $this->field->args( 'time_format' ) ) );
+		$timezone = $datetime->getTimezone()->getName();
 
-		echo $date, ( $time ? ' ' . $time : '' ), ( $tzstring ? ', ' . $tzstring : '' );
+		echo $date;
+		if ( $time ) {
+			echo ' ' . $time;
+		}
+		if ( $timezone ) {
+			echo ', ' . $timezone;
+		}
 	}
 }
 
@@ -340,7 +363,7 @@ class CMB2_Display_Taxonomy_Radio extends CMB2_Field_Display {
 
 		if ( $term ) {
 			$link = get_edit_term_link( $term->term_id, $taxonomy );
-			echo '<a href="', esc_url( $link ), '">', esc_html( $term->name ), '</a>';
+			echo '<a href="', esc_url( $link ? $link : '' ), '">', esc_html( $term->name ), '</a>';
 		}
 	}
 }
@@ -373,10 +396,10 @@ class CMB2_Display_Taxonomy_Multicheck extends CMB2_Field_Display {
 			$links = array();
 			foreach ( $terms as $term ) {
 				$link = get_edit_term_link( $term->term_id, $taxonomy );
-				$links[] = '<a href="' . esc_url( $link ) . '">' . esc_html( $term->name ) . '</a>';
+				$links[] = '<a href="' . esc_url( $link ? $link : '' ) . '">' . esc_html( $term->name ) . '</a>';
 			}
 			// Then loop and output.
-			echo '<div class="cmb2-taxonomy-terms-', esc_attr( $taxonomy ), '">';
+			echo '<div class="cmb2-taxonomy-terms-', esc_attr( sanitize_html_class( $taxonomy ) ), '">';
 			echo implode( ', ', $links );
 			echo '</div>';
 		}
@@ -400,7 +423,7 @@ class CMB2_Display_File extends CMB2_Field_Display {
 		$type  = $types->get_new_render_type( $this->field->type(), 'CMB2_Type_File_Base' );
 
 		$id = $this->field->get_field_clone( array(
-			'id' => $this->field->_id() . '_id',
+			'id' => $this->field->_id( '', false ) . '_id',
 		) )->escaped_value( 'absint' );
 
 		$this->file_output( $this->value, $id, $type );
@@ -421,7 +444,7 @@ class CMB2_Display_File extends CMB2_Field_Display {
 				) );
 			} else {
 				$size = is_array( $img_size ) ? $img_size[0] : 200;
-				$image = '<img class="cmb-image-display" style="max-width: ' . absint( $size ) . 'px; width: 100%; height: auto;" src="' . $url_value . '" alt="" />';
+				$image = '<img class="cmb-image-display" style="max-width: ' . absint( $size ) . 'px; width: 100%; height: auto;" src="' . esc_url( $url_value ) . '" alt="" />';
 			}
 
 			echo $image;
@@ -429,9 +452,9 @@ class CMB2_Display_File extends CMB2_Field_Display {
 		} else {
 
 			printf( '<div class="file-status"><span>%1$s <strong><a href="%2$s">%3$s</a></strong></span></div>',
-				esc_html( $field_type->_text( 'file_text', esc_html__( 'File:', 'cmb2' ) ) ),
-				$url_value,
-				CMB2_Utils::get_file_name_from_path( $url_value )
+				esc_html( $field_type->_text( 'file_text', __( 'File:', 'cmb2' ) ) ),
+				esc_url( $url_value ),
+				esc_html( CMB2_Utils::get_file_name_from_path( $url_value ) )
 			);
 
 		}
@@ -454,12 +477,17 @@ class CMB2_Display_File_List extends CMB2_Display_File {
 
 		echo '<ul class="cmb2-display-file-list">';
 		foreach ( $this->value as $id => $fullurl ) {
+			if ( ! is_scalar( $fullurl ) ) {
+				continue;
+			}
+
 			echo '<li>', $this->file_output( esc_url_raw( $fullurl ), $id, $type ), '</li>';
 		}
 		echo '</ul>';
 	}
 }
 
+// phpcs:ignore PEAR.NamingConventions.ValidClassName.Invalid -- "oEmbed" is the correct brand casing; renaming this public class is a BC break.
 class CMB2_Display_oEmbed extends CMB2_Field_Display {
 	/**
 	 * Display oembed value.

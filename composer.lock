@@ -64,16 +64,16 @@
         },
         {
             "name": "johnbillion/args",
-            "version": "2.6.0",
+            "version": "2.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/johnbillion/args.git",
-                "reference": "e75cff09889796dc16f884594c9398348f57147b"
+                "reference": "2925e8492cc61e29aef2e5075d644f412df1e798"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/johnbillion/args/zipball/e75cff09889796dc16f884594c9398348f57147b",
-                "reference": "e75cff09889796dc16f884594c9398348f57147b",
+                "url": "https://api.github.com/repos/johnbillion/args/zipball/2925e8492cc61e29aef2e5075d644f412df1e798",
+                "reference": "2925e8492cc61e29aef2e5075d644f412df1e798",
                 "shasum": ""
             },
             "require": {
@@ -89,7 +89,7 @@
                 "phpstan/phpstan-strict-rules": "2.0.8",
                 "phpunit/phpunit": "^9.0",
                 "roots/wordpress-core-installer": "1.100.0",
-                "roots/wordpress-full": "~7.1.0",
+                "roots/wordpress-full": "~7.2.0",
                 "szepeviktor/phpstan-wordpress": "2.0.3"
             },
             "type": "library",
@@ -421,7 +421,7 @@
             "description": "I don't want to get into an argument about this.",
             "support": {
                 "issues": "https://github.com/johnbillion/args/issues",
-                "source": "https://github.com/johnbillion/args/tree/2.6.0"
+                "source": "https://github.com/johnbillion/args/tree/2.7.0"
             },
             "funding": [
                 {
@@ -429,7 +429,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-08-24T01:01:56+00:00"
+            "time": "2026-12-08T16:03:44+00:00"
         },
         {
             "name": "johnbillion/extended-cpts",
@@ -504,5 +504,5 @@
     "prefer-lowest": false,
     "platform": {},
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }
